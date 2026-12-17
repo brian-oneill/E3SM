@@ -1995,7 +1995,7 @@ void checkValueGswcFreezingExact() {
    }
 }
 
-/// Compare all equilibrium outputs, including GSW invalid and NaN results.
+/// Compare valid equilibria with GSW and require sentinels for invalid inputs.
 void checkValueGswcFrazilPropertiesPotentialPoly() {
    const double Salinities[] = {0.0, 1.0, 15.0, 30.0, 35.0, 60.0, 100.0, 120.0};
    const double Enthalpies[] = {-5000000.0, -400000.0, -100000.0, -10000.0,
@@ -2039,8 +2039,26 @@ void checkValueGswcFrazilPropertiesPotentialPoly() {
    auto WResultHost =
        Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), WResult);
    for (I = 0; I < N; ++I) {
+      const double Pdbar = PHost(I) * 1.0e-4;
+      const double HIceFreezing =
+          gsw_pot_enthalpy_ice_freezing_poly(SaHost(I), Pdbar);
+
+      // Below freezing ice enthalpy, no liquid/ice equilibrium exists.
+      // Do not use GSW's compiler-dependent output as the reference.
+      if (HHost(I) < HIceFreezing) {
+         if (SaResultHost(I) != Teos10Eos::GswInvalidValue ||
+             CtResultHost(I) != Teos10Eos::GswInvalidValue ||
+             WResultHost(I) != Teos10Eos::GswInvalidValue) {
+            ABORT_ERROR("Expected invalid frazil equilibrium at index {}: "
+                        "SA={}, H={}, P={}, results: SA={}, CT={}, W={}",
+                        I, SaHost(I), HHost(I), PHost(I), SaResultHost(I),
+                        CtResultHost(I), WResultHost(I));
+         }
+         continue;
+      }
+
       double ExpectedSa, ExpectedCt, ExpectedW;
-      gsw_frazil_properties_potential_poly(SaHost(I), HHost(I), PHost(I) * 1e-4,
+      gsw_frazil_properties_potential_poly(SaHost(I), HHost(I), Pdbar,
                                            &ExpectedSa, &ExpectedCt,
                                            &ExpectedW);
       if (!matchesGswOutput(SaResultHost(I), ExpectedSa, 1e-9) ||

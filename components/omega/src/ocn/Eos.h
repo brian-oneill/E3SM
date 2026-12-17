@@ -1033,6 +1033,12 @@ class Teos10Eos {
                Z * (G[24] + Xa * (G[25] + G[26] * Xa) +
                     W * (G[27] + G[28] * W)));
       W -= Func / MeanDeriv;
+      // Reject an ice fraction that would make liquid salinity undefined
+      // or negative.
+      if (W >= 1.0) {
+         SaFinal = CtFinal = WIceFinal = GswInvalidValue;
+         return;
+      }
       Sa = SaBulk / (1.0 - W);
       calcFrazilFreezingPoly(Sa, Pdbar, false, CtFreezing, CtSa);
       calcFrazilFreezingPoly(Sa, Pdbar, true, HIce, HIceSa);
